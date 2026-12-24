@@ -107,10 +107,15 @@ export default async (request: Request, context: Context) => {
     const result = await collection.aggregate(pipeline).toArray();
 
     if (result.length && !year) {
+      // A country in the top 6 of any year is shown in all of them, otherwise the chart has it as 0 in the other years
+      const mainCountries = new Set<string>();
       result.forEach((year) => {
         year.countries.sort((a, b) => b.count - a.count);
-        const others = year.countries.slice(6);
-        year.countries = year.countries.slice(0, 6);
+        year.countries.slice(0, 6).forEach((country) => mainCountries.add(country.artistCountry));
+      });
+      result.forEach((year) => {
+        const others = year.countries.filter((country) => !mainCountries.has(country.artistCountry));
+        year.countries = year.countries.filter((country) => mainCountries.has(country.artistCountry));
         if (others.length) {
           year.countries.push({
             artistCountry: 'Others',
