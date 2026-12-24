@@ -22,7 +22,8 @@ export default async (request: Request, context: Context) => {
 
     const startDate = new Date(`${year}-01-01T00:00:00Z`).getTime() / 1000;
     const endDate = new Date(`${year}-12-31T23:59:59Z`).getTime() / 1000;
-    let pipeline = [
+    // Artists and albums are grouped by name, because Last.fm doesn't always send the same mbid for them
+    const pipeline = [
       {
         $match: {
           'user': user,
@@ -35,8 +36,9 @@ export default async (request: Request, context: Context) => {
             year: { $year: { $toDate: { $multiply: [{ $toLong: '$date.uts' }, 1000] } } },
             month: { $month: { $toDate: { $multiply: [{ $toLong: '$date.uts' }, 1000] } } },
             day: { $dayOfMonth: { $toDate: { $multiply: [{ $toLong: '$date.uts' }, 1000] } } },
-            artist: '$artist'
+            artist: '$artist.#text'
           },
+          mbid: { $max: '$artist.mbid' },
           count: { $sum: 1 }
         }
       },
@@ -45,6 +47,17 @@ export default async (request: Request, context: Context) => {
       },
       {
         $limit: 5
+      },
+      {
+        $project: {
+          _id: {
+            year: '$_id.year',
+            month: '$_id.month',
+            day: '$_id.day',
+            artist: { mbid: '$mbid', '#text': '$_id.artist' }
+          },
+          count: 1
+        }
       }
     ];
     const resultTop5ScrobbleDays = await collection.aggregate(pipeline).toArray();
@@ -58,7 +71,8 @@ export default async (request: Request, context: Context) => {
       },
       {
         $group: {
-          _id: '$artist',
+          _id: '$artist.#text',
+          mbid: { $max: '$artist.mbid' },
           count: { $sum: 1 }
         }
       },
@@ -70,7 +84,7 @@ export default async (request: Request, context: Context) => {
       },
       {
         $project: {
-          artist: '$_id',
+          artist: { mbid: '$mbid', '#text': '$_id' },
           count: 1,
           _id: 0
         }
@@ -88,7 +102,8 @@ export default async (request: Request, context: Context) => {
       },
       {
         $group: {
-          _id: '$album',
+          _id: { artist: '$artist.#text', album: '$album.#text' },
+          mbid: { $max: '$album.mbid' },
           count: { $sum: 1 }
         }
       },
@@ -100,7 +115,7 @@ export default async (request: Request, context: Context) => {
       },
       {
         $project: {
-          album: '$_id',
+          album: { mbid: '$mbid', '#text': '$_id.album' },
           count: 1,
           _id: 0
         }
