@@ -1,20 +1,21 @@
 import 'dotenv/config'
 import { Context } from '@netlify/functions'
 import { corsHeaders } from '../../../src/commons';
-import { getDatabase, loadDB } from '../../../src/db-commons';
+import { getDatabase, loadDB, resolveUserName } from '../../../src/db-commons';
 
 const mongoClient = loadDB();
 
 export default async (request: Request, context: Context) => {
   try {
-    const user = context.url.searchParams.get('user');
+    const userParam = context.url.searchParams.get('user')?.trim();
     const year = context.url.searchParams.get('year');
     const limit = context.url.searchParams.get('limit');
-    if (!user) {
+    if (!userParam) {
       throw new Error('User param not defined');
     }
 
     const database = await getDatabase(await mongoClient);
+    const user = await resolveUserName(database, userParam);
     const collection = database.collection('scrobbles');
 
     const startDate = new Date(`${year}-01-01T00:00:00Z`).getTime() / 1000;

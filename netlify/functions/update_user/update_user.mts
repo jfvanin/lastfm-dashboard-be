@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import { Context } from '@netlify/functions'
 import { corsHeaders } from '../../../src/commons';
-import { getDatabase, loadDB } from '../../../src/db-commons';
+import { getDatabase, loadDB, resolveUserName } from '../../../src/db-commons';
 
 const mongoClient = loadDB();
 
@@ -17,11 +17,11 @@ export default async (request: Request, context: Context) => {
   };
   try {
     const formData = await request.formData();
-    const user = formData.get('user');
+    const userParam = formData.get('user')?.toString().trim();
     const years = formData.get('years');
-    const discoguser = formData.get('discogUser');
+    const discoguser = formData.get('discogUser')?.toString().trim();
     const clearDiscogUser = formData.get('clearDiscogUser');
-    if (!user) {
+    if (!userParam) {
       throw new Error('User data not defined');
     }
 
@@ -32,6 +32,7 @@ export default async (request: Request, context: Context) => {
     }
 
     const database = await getDatabase(await mongoClient);
+    const user = await resolveUserName(database, userParam);
     const collection = database.collection('user');
     const result = await collection.updateOne(
       { name: user },

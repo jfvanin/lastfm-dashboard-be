@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { MongoError } from 'mongodb';
 import { getDatabase, loadDB } from '../src/db-commons';
 import { Track, AlbumInfo, ArtistInfo } from '../src/common-types';
-import { getAlbumYear, getArtistCountryAndTags, transformArray } from '../netlify/functions/load_data/load_data.mts';
+import { getAlbumYear, getArtistCountryAndTags, transformArray } from '../src/commons';
 
 const mongoClient = loadDB();
 
@@ -14,6 +14,12 @@ const loadFullData = async (user: string): Promise<number> => {
 
     const database = await getDatabase(await mongoClient);
     const collection = database.collection('scrobbles');
+
+    /*
+    // To clear the collection for the user, uncomment the following lines:
+    await collection.deleteMany({ user: user }); // Clear the collection for the user
+    console.log('Cleared collection for user:', user);
+    */
 
     const latestTrack = await collection.findOne(
       { user: user }, // Replace with the specific user if needed
@@ -42,9 +48,9 @@ const loadFullData = async (user: string): Promise<number> => {
       // Get artist country and tags
       console.log('Getting artist country and tags...');
       console.log('total req artists:', transformedArray.artists.length);
-      const artistInfo = await getArtistCountryAndTags(transformedArray.artists);
+      const artistInfo = await getArtistCountryAndTags(mongoClient, transformedArray.artists);
       console.log('total req albums:', transformedArray.albums.length);
-      const albumYears = await getAlbumYear(transformedArray.albums);
+      const albumYears = await getAlbumYear(mongoClient, transformedArray.albums, transformedArray.albumNames);
 
       // Create a map for quick lookup
       const artistInfoMap = new Map(artistInfo.map(info => [info.artist, info]));
@@ -86,7 +92,6 @@ const loadFullData = async (user: string): Promise<number> => {
           console.log('Insert Many failed:', mongoError);
         }
       }
-
       console.log('Finished');
       return arrayToPersist.length;
     } else {
@@ -107,9 +112,10 @@ const handler = async (user: string) => {
     }
   } finally {
     if (mongoClient) {
+      console.log('Closing MongoDB connection...');
       await (await mongoClient).close();
     }
   }
 }
 
-handler('jfvanin'); //Specify LastFM User
+handler('FJesien'); //Specify LastFM User

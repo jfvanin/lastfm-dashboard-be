@@ -39,5 +39,6 @@ export interface ArtistInfo {
 
 export interface AlbumInfo {
   album: string;
+  name?: string;
   year?: number;
 }

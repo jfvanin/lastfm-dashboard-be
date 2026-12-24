@@ -1,5 +1,5 @@
 {
-  "name": "LastFM Mene Dashboard - Netlify Serverless Backend",
+  "name": "LastFMMeneDashboard-Netlify-Serverless-Backend",
   "version": "1.0.0",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
