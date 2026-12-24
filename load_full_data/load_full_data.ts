@@ -50,7 +50,7 @@ const loadFullData = async (user: string): Promise<number> => {
       console.log('total req artists:', transformedArray.artists.length);
       const artistInfo = await getArtistCountryAndTags(mongoClient, transformedArray.artists);
       console.log('total req albums:', transformedArray.albums.length);
-      const albumYears = await getAlbumYear(mongoClient, transformedArray.albums, transformedArray.albumNames);
+      const albumYears = await getAlbumYear(mongoClient, transformedArray.albums, transformedArray.albumNames, transformedArray.albumArtists);
 
       // Create a map for quick lookup
       const artistInfoMap = new Map(artistInfo.map(info => [info.artist, info]));

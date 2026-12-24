@@ -1,5 +1,5 @@
 import { MongoClient } from "mongodb";
-import { AlbumInfo, ArtistInfo, Track } from "./common-types";
+import { AlbumInfo, Artist, ArtistInfo, Track } from "./common-types";
 import { getDatabase } from "./db-commons";
 
 export const corsHeaders = {
@@ -11,11 +11,12 @@ export const corsHeaders = {
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Function to transform the array
-export const transformArray = (arr: Track[]): { transformedData: Record<string, Record<string, Track[]>>, artists: string[], albums: string[], albumNames: Map<string, string> } => {
+export const transformArray = (arr: Track[]): { transformedData: Record<string, Record<string, Track[]>>, artists: string[], albums: string[], albumNames: Map<string, string>, albumArtists: Map<string, Artist[]> } => {
   const transformed: Record<string, Record<string, Track[]>> = {};
   const artistNames = new Set<string>();
   const albumKeys = new Set<string>();
   const albumNames = new Map<string, string>();
+  const albumArtists = new Map<string, Artist[]>();
 
   arr.forEach(item => {
     if (!item.date) {
@@ -33,6 +34,7 @@ export const transformArray = (arr: Track[]): { transformedData: Record<string, 
       if (item.album["#text"] && !albumNames.has(item.album.mbid)) {
         albumNames.set(item.album.mbid, item.album["#text"]);
       }
+      albumArtists.set(item.album.mbid, [...(albumArtists.get(item.album.mbid) || []), item.artist]);
     }
 
     // Ensure artist exists in transformed object
@@ -67,7 +69,8 @@ export const transformArray = (arr: Track[]): { transformedData: Record<string, 
     transformedData: transformed,
     artists: Array.from(artistNames),
     albums: Array.from(albumKeys),
-    albumNames
+    albumNames,
+    albumArtists
   };
 };
 
@@ -137,7 +140,37 @@ export const getArtistCountryAndTags = async (mongoClient: Promise<MongoClient>,
   return processedList.concat(processedFromDbList);
 };
 
-export const getAlbumYear = async (mongoClient: Promise<MongoClient>, albums: string[], albumNames: Map<string, string>): Promise<AlbumInfo[]> => {
+interface ArtistCredit {
+  name: string;
+  artist: { id: string; name: string; };
+}
+
+// Lower case, without accents, punctuation or a leading article, so "The Beatles" and "Beatles" are the same
+const normalizeArtistName = (name: string): string =>
+  name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/^(the|os|as) /, '');
+
+// "Paul McCartney & Wings" is a collaboration of "Paul McCartney", but "The Guess Who" isn't one of "The Who"
+const isCollaborationOf = (name: string, artist: string): boolean =>
+  name.startsWith(`${artist} `) && /^(and|e|y|with|feat|ft|featuring|vs|x) /.test(name.slice(artist.length + 1));
+
+// Last.fm sometimes sends the id of another artist's album with the same title
+export const isSameArtist = (scrobbleArtists: Artist[], credits: ArtistCredit[]): boolean =>
+  scrobbleArtists.some(scrobbleArtist => credits.some(credit => {
+    if ((scrobbleArtist.mbid && scrobbleArtist.mbid === credit.artist.id) || scrobbleArtist["#text"] === credit.artist.name) {
+      return true;
+    }
+    const scrobbleName = normalizeArtistName(scrobbleArtist["#text"]);
+    return [credit.name, credit.artist.name].map(normalizeArtistName).some(creditName =>
+      scrobbleName !== '' && creditName !== '' &&
+      (scrobbleName === creditName || isCollaborationOf(scrobbleName, creditName) || isCollaborationOf(creditName, scrobbleName))
+    );
+  }));
+
+export const getAlbumYear = async (mongoClient: Promise<MongoClient>, albums: string[], albumNames: Map<string, string>, albumArtists: Map<string, Artist[]>): Promise<AlbumInfo[]> => {
   const processedList: AlbumInfo[] = [];
   const processedFromDbList: AlbumInfo[] = [];
 
@@ -162,7 +195,7 @@ export const getAlbumYear = async (mongoClient: Promise<MongoClient>, albums: st
     const name = albumNames.get(album);
 
     try {
-      const response = await fetch(`https://musicbrainz.org/ws/2/release-group/?release=${album}&fmt=json`, {
+      const response = await fetch(`https://musicbrainz.org/ws/2/release-group/?release=${album}&inc=artist-credits&fmt=json`, {
         headers: {
           'User-Agent': 'LastFmMeneDashboard/1.1(jozeh5@gmail.com)'
         }
@@ -170,7 +203,11 @@ export const getAlbumYear = async (mongoClient: Promise<MongoClient>, albums: st
       console.log('response2:', response);
       const apiResult = JSON.parse(await response.text());
       const albumRetrieved = apiResult?.["release-groups"]?.[0] || null;
-      if (albumRetrieved && (albumRetrieved["primary-type"] !== "Compilation" &&
+      const sameArtist = isSameArtist(albumArtists.get(album) || [], albumRetrieved?.["artist-credit"] || []);
+      if (albumRetrieved && !sameArtist) {
+        console.log('Year ignored, the album id belongs to another artist:', album, name);
+      }
+      if (albumRetrieved && sameArtist && (albumRetrieved["primary-type"] !== "Compilation" &&
         !albumRetrieved["secondary-types"].includes("Compilation"))) {
         processedList.push({
           album,

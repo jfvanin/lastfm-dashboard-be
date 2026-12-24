@@ -41,7 +41,7 @@ export default async (req: Request) => {
         // Get artist country and tags
         console.log('Getting artist country and tags...');
         const artistInfo = await getArtistCountryAndTags(mongoClient, transformedArray.artists);
-        const albumYears = await getAlbumYear(mongoClient, transformedArray.albums, transformedArray.albumNames);
+        const albumYears = await getAlbumYear(mongoClient, transformedArray.albums, transformedArray.albumNames, transformedArray.albumArtists);
 
         // Create a map for quick lookup
         const artistInfoMap = new Map(artistInfo.map(info => [info.artist, info]));
